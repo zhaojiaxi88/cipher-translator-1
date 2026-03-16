@@ -91,6 +91,14 @@
         display: grid;
         gap: 8px;
       }
+      .password-row {
+        display: flex;
+        gap: 8px;
+        align-items: stretch;
+      }
+      .password-row input {
+        flex: 1;
+      }
       label {
         font-size: 12px;
         color: var(--muted);
@@ -231,7 +239,10 @@
 
           <div class="field">
             <label for="password">口令（同一个口令才能解密）</label>
-            <input id="password" type="password" placeholder="输入口令（建议至少 8 位）" />
+            <div class="password-row">
+              <input id="password" type="password" placeholder="输入口令（建议至少 8 位）" />
+              <button id="btn-toggle-password" type="button" aria-pressed="false" title="某些浏览器在密码框里会限制中文输入法，点这里可切换为明文输入">显示</button>
+            </div>
           </div>
 
           <div class="row">
@@ -292,6 +303,7 @@
         btnRun: $("btn-run"),
         btnSwap: $("btn-swap"),
         btnClear: $("btn-clear"),
+        btnTogglePassword: $("btn-toggle-password"),
         btnCopyLeft: $("btn-copy-left"),
         btnCopyRight: $("btn-copy-right"),
         badgeMode: $("badge-mode"),
@@ -606,6 +618,26 @@
         el.statusText.textContent = "已清空。";
       }
 
+      function isSafariBrowser() {
+        const ua = navigator.userAgent || "";
+        return /Safari/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|FxiOS/i.test(ua);
+      }
+
+      function setPasswordVisibility(visible, silent = false) {
+        el.password.type = visible ? "text" : "password";
+        el.btnTogglePassword.textContent = visible ? "隐藏" : "显示";
+        el.btnTogglePassword.setAttribute("aria-pressed", String(visible));
+        if (!silent) {
+          el.statusText.textContent = visible
+            ? "已切到明文口令输入；如果密码框里不能开中文输入法，可在这个状态下输入。"
+            : "已切回隐藏口令。";
+        }
+      }
+
+      function togglePasswordVisibility() {
+        setPasswordVisibility(el.password.type !== "text");
+      }
+
       el.modeEnc.addEventListener("change", () => { setModeUI(); scheduleRun(0); });
       el.modeDec.addEventListener("change", () => { setModeUI(); scheduleRun(0); });
       el.optSalt.addEventListener("change", () => scheduleRun(0));
@@ -614,6 +646,7 @@
       el.btnRun.addEventListener("click", () => run());
       el.btnSwap.addEventListener("click", () => swapLeftRight());
       el.btnClear.addEventListener("click", () => clearAll());
+      el.btnTogglePassword.addEventListener("click", () => togglePasswordVisibility());
 
       el.btnCopyLeft.addEventListener("click", async () => {
         const ok = await copyText(el.left.value || "");
@@ -625,6 +658,9 @@
       });
 
       setModeUI();
+      if (isSafariBrowser()) {
+        setPasswordVisibility(true, true);
+      }
     </script>
   </body>
 </html>
