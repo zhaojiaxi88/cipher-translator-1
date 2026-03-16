@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>加密文翻译器（AES-GCM + Base64）</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #0b1220;
+        --panel: rgba(255, 255, 255, 0.06);
+        --panel-2: rgba(255, 255, 255, 0.08);
+        --text: rgba(255, 255, 255, 0.92);
+        --muted: rgba(255, 255, 255, 0.70);
+        --border: rgba(255, 255, 255, 0.14);
+        --accent: #7c3aed;
+        --danger: #ef4444;
+        --ok: #22c55e;
+        --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f6f7fb;
+          --panel: rgba(0, 0, 0, 0.04);
+          --panel-2: rgba(0, 0, 0, 0.06);
+          --text: rgba(0, 0, 0, 0.88);
+          --muted: rgba(0, 0, 0, 0.62);
+          --border: rgba(0, 0, 0, 0.12);
+          --shadow: 0 20px 50px rgba(0, 0, 0, 0.10);
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
+        background:
+          radial-gradient(1000px 500px at 15% 0%, rgba(124, 58, 237, 0.18), transparent 55%),
+          radial-gradient(900px 450px at 85% 15%, rgba(34, 197, 94, 0.12), transparent 55%),
+          var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 28px 16px;
+      }
+      .wrap {
+        width: min(980px, 100%);
+        display: grid;
+        gap: 14px;
+      }
+      .header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        letter-spacing: 0.2px;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+        text-align: right;
+      }
+      .panel {
+        border: 1px solid var(--border);
+        background: var(--panel);
+        border-radius: 14px;
+        box-shadow: var(--shadow);
+        overflow: clip;
+      }
+      .panel-inner {
+        padding: 14px;
+        display: grid;
+        gap: 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      @media (max-width: 840px) {
+        .row { grid-template-columns: 1fr; }
+        .sub { text-align: left; }
+      }
+      .field {
+        display: grid;
+        gap: 8px;
+      }
+      label {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      textarea, input[type="password"], input[type="text"] {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 10px 12px;
+        background: var(--panel-2);
+        color: var(--text);
+        outline: none;
+      }
+      textarea {
+        min-height: 180px;
+        resize: vertical;
+        line-height: 1.45;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          "Liberation Mono", "Courier New", monospace;
+        font-size: 12.5px;
+      }
+      textarea:focus, input:focus { border-color: rgba(124, 58, 237, 0.65); }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 12px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .mode {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--panel-2);
+        user-select: none;
+      }
+      .pill input { margin: 0; }
+      .btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+      }
+      button {
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+        color: var(--text);
+        padding: 9px 12px;
+        border-radius: 12px;
+        cursor: pointer;
+      }
+      button.primary {
+        border-color: rgba(124, 58, 237, 0.6);
+        background: linear-gradient(180deg, rgba(124, 58, 237, 0.22), rgba(124, 58, 237, 0.10));
+      }
+      button:disabled { opacity: 0.55; cursor: not-allowed; }
+      .status {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 14px;
+        border-top: 1px solid var(--border);
+        background: rgba(0, 0, 0, 0.08);
+      }
+      .status .left {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .badge {
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        background: rgba(0, 0, 0, 0.06);
+      }
+      .badge.ok { color: rgba(34, 197, 94, 0.95); border-color: rgba(34, 197, 94, 0.35); }
+      .badge.err { color: rgba(239, 68, 68, 0.95); border-color: rgba(239, 68, 68, 0.35); }
+      .hint {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .hint code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+          "Liberation Mono", "Courier New", monospace;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="header">
+        <h1>加密文翻译器（AES-GCM + Base64）</h1>
+        <div class="sub">
+          离线可用（双击打开即可）<br />
+          现已使用 AES-GCM + PBKDF2，并兼容旧版密文
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-inner">
+          <div class="controls">
+            <div class="mode" role="group" aria-label="mode">
+              <span class="pill">
+                <input id="m-enc" type="radio" name="mode" value="encrypt" checked />
+                <label for="m-enc">加密（明文 → 密文）</label>
+              </span>
+              <span class="pill">
+                <input id="m-dec" type="radio" name="mode" value="decrypt" />
+                <label for="m-dec">解密（密文 → 明文）</label>
+              </span>
+              <span class="pill" title="新版始终使用随机 IV；勾选后会额外加入独立随机盐">
+                <input id="opt-salt" type="checkbox" checked />
+                <label for="opt-salt">加密附加独立随机盐（推荐）</label>
+              </span>
+            </div>
+
+            <div class="btns">
+              <button id="btn-run" class="primary">立即转换</button>
+              <button id="btn-swap" title="交换左右内容（不改模式）">交换</button>
+              <button id="btn-clear">清空</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="password">口令（同一个口令才能解密）</label>
+            <input id="password" type="password" placeholder="输入口令（建议至少 8 位）" />
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label id="left-label" for="left">明文</label>
+              <textarea id="left" placeholder="在这里输入明文……"></textarea>
+              <div class="btns" style="justify-content: flex-start;">
+                <button id="btn-copy-left">复制左侧</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label id="right-label" for="right">密文（Base64）</label>
+              <textarea id="right" placeholder="在这里输入密文（Base64）……"></textarea>
+              <div class="btns" style="justify-content: flex-start;">
+                <button id="btn-copy-right">复制右侧</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hint">
+            新版密文格式：<code>base64( 0x02 | flags | extraSalt?(16B) | iv(12B) | ciphertext+tag )</code>。<br />
+            提示：新版每次加密都会使用随机 IV；勾选“附加独立随机盐”会进一步隔离口令派生。旧版 <code>0x01</code> 密文仍可解密。
+          </div>
+        </div>
+
+        <div class="status">
+          <div class="left">
+            <span class="badge" id="badge-mode">模式：加密</span>
+            <span class="badge" id="badge-state">就绪</span>
+          </div>
+          <div class="hint" id="status-text">输入内容后会自动转换（也可点“立即转换”）。</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const LEGACY_VERSION = 1;
+      const CURRENT_VERSION = 2;
+      const LEGACY_SALT_LEN = 16;
+      const EXTRA_SALT_LEN = 16;
+      const IV_LEN = 12;
+      const EXTRA_SALT_FLAG = 0x01;
+      const PBKDF2_ITERATIONS = 310000;
+      const enc = new TextEncoder();
+      const dec = new TextDecoder("utf-8", { fatal: true });
+
+      const $ = (id) => document.getElementById(id);
+      const el = {
+        modeEnc: $("m-enc"),
+        modeDec: $("m-dec"),
+        optSalt: $("opt-salt"),
+        password: $("password"),
+        left: $("left"),
+        right: $("right"),
+        leftLabel: $("left-label"),
+        rightLabel: $("right-label"),
+        btnRun: $("btn-run"),
+        btnSwap: $("btn-swap"),
+        btnClear: $("btn-clear"),
+        btnCopyLeft: $("btn-copy-left"),
+        btnCopyRight: $("btn-copy-right"),
+        badgeMode: $("badge-mode"),
+        badgeState: $("badge-state"),
+        statusText: $("status-text"),
+      };
+
+      function setBadge(state, msg) {
+        el.badgeState.textContent = msg;
+        el.badgeState.classList.toggle("ok", state === "ok");
+        el.badgeState.classList.toggle("err", state === "err");
+      }
+
+      function setModeUI() {
+        const mode = getMode();
+        if (mode === "encrypt") {
+          el.leftLabel.textContent = "明文";
+          el.rightLabel.textContent = "密文（Base64）";
+          el.left.placeholder = "在这里输入明文……";
+          el.right.placeholder = "加密后会在这里输出密文（Base64）……";
+          el.badgeMode.textContent = "模式：加密";
+        } else {
+          el.leftLabel.textContent = "密文（Base64）";
+          el.rightLabel.textContent = "明文";
+          el.left.placeholder = "在这里输入密文（Base64）……";
+          el.right.placeholder = "解密后会在这里输出明文……";
+          el.badgeMode.textContent = "模式：解密";
+        }
+        setBadge("ok", "就绪");
+      }
+
+      function getMode() {
+        return el.modeEnc.checked ? "encrypt" : "decrypt";
+      }
+
+      function randomBytes(len) {
+        const u8 = new Uint8Array(len);
+        crypto.getRandomValues(u8);
+        return u8;
+      }
+
+      function concatBytes(...parts) {
+        const total = parts.reduce((sum, p) => sum + p.length, 0);
+        const out = new Uint8Array(total);
+        let off = 0;
+        for (const p of parts) {
+          out.set(p, off);
+          off += p.length;
+        }
+        return out;
+      }
+
+      function u32le(n) {
+        const b = new Uint8Array(4);
+        b[0] = n & 0xff;
+        b[1] = (n >>> 8) & 0xff;
+        b[2] = (n >>> 16) & 0xff;
+        b[3] = (n >>> 24) & 0xff;
+        return b;
+      }
+
+      async function sha256(bytes) {
+        const buf = await crypto.subtle.digest("SHA-256", bytes);
+        return new Uint8Array(buf);
+      }
+
+      async function legacyKeystream(passwordBytes, saltBytes, length) {
+        const out = new Uint8Array(length);
+        let produced = 0;
+        let counter = 0;
+        while (produced < length) {
+          const block = await sha256(concatBytes(saltBytes, passwordBytes, u32le(counter)));
+          const take = Math.min(block.length, length - produced);
+          out.set(block.subarray(0, take), produced);
+          produced += take;
+          counter++;
+        }
+        return out;
+      }
+
+      async function deriveAesKey(passwordBytes, saltBytes) {
+        const baseKey = await crypto.subtle.importKey(
+          "raw",
+          passwordBytes,
+          "PBKDF2",
+          false,
+          ["deriveKey"]
+        );
+
+        return crypto.subtle.deriveKey(
+          {
+            name: "PBKDF2",
+            salt: saltBytes,
+            iterations: PBKDF2_ITERATIONS,
+            hash: "SHA-256",
+          },
+          baseKey,
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["encrypt", "decrypt"]
+        );
+      }
+
+      function xorBytes(a, b) {
+        const out = new Uint8Array(a.length);
+        for (let i = 0; i < a.length; i++) out[i] = a[i] ^ b[i];
+        return out;
+      }
+
+      function toBase64(bytes) {
+        const CHUNK = 0x8000;
+        let s = "";
+        for (let i = 0; i < bytes.length; i += CHUNK) {
+          const chunk = bytes.subarray(i, i + CHUNK);
+          s += String.fromCharCode(...chunk);
+        }
+        return btoa(s);
+      }
+
+      function fromBase64(b64) {
+        const s = atob(b64);
+        const out = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+        return out;
+      }
+
+      function cleanBase64(s) {
+        return (s || "").replace(/\s+/g, "");
+      }
+
+      async function encryptText(plain, password, useSalt) {
+        const pw = enc.encode(password);
+        const pt = enc.encode(plain);
+        const flags = useSalt ? EXTRA_SALT_FLAG : 0;
+        const extraSalt = useSalt ? randomBytes(EXTRA_SALT_LEN) : new Uint8Array(0);
+        const iv = randomBytes(IV_LEN);
+        const kdfSalt = useSalt ? extraSalt : iv;
+        const key = await deriveAesKey(pw, kdfSalt);
+        const header = new Uint8Array([CURRENT_VERSION, flags]);
+        const ct = new Uint8Array(await crypto.subtle.encrypt(
+          {
+            name: "AES-GCM",
+            iv,
+            additionalData: header,
+            tagLength: 128,
+          },
+          key,
+          pt
+        ));
+        const payload = concatBytes(header, extraSalt, iv, ct);
+        return toBase64(payload);
+      }
+
+      function decodeUtf8(bytes) {
+        return dec.decode(bytes);
+      }
+
+      async function decryptCurrentText(bytes, passwordBytes) {
+        if (bytes.length < 2 + IV_LEN + 16) throw new Error("密文损坏");
+
+        const flags = bytes[1];
+        if ((flags & ~EXTRA_SALT_FLAG) !== 0) throw new Error("不支持的密文标记");
+
+        let offset = 2;
+        let extraSalt = new Uint8Array(0);
+        if (flags & EXTRA_SALT_FLAG) {
+          if (bytes.length < offset + EXTRA_SALT_LEN + IV_LEN + 16) throw new Error("密文损坏");
+          extraSalt = bytes.subarray(offset, offset + EXTRA_SALT_LEN);
+          offset += EXTRA_SALT_LEN;
+        }
+
+        const iv = bytes.subarray(offset, offset + IV_LEN);
+        offset += IV_LEN;
+        const ct = bytes.subarray(offset);
+        if (iv.length !== IV_LEN || ct.length < 16) throw new Error("密文损坏");
+
+        const key = await deriveAesKey(passwordBytes, extraSalt.length ? extraSalt : iv);
+
+        try {
+          const pt = new Uint8Array(await crypto.subtle.decrypt(
+            {
+              name: "AES-GCM",
+              iv,
+              additionalData: bytes.subarray(0, 2),
+              tagLength: 128,
+            },
+            key,
+            ct
+          ));
+
+          return {
+            text: decodeUtf8(pt),
+            legacy: false,
+            usesExtraSalt: !!(flags & EXTRA_SALT_FLAG),
+          };
+        } catch {
+          throw new Error("解密失败（口令不对或密文损坏）");
+        }
+      }
+
+      async function tryDecryptLegacy(bytes, passwordBytes, hasSalt) {
+        if (hasSalt && bytes.length < 1 + LEGACY_SALT_LEN) return null;
+
+        const salt = hasSalt ? bytes.subarray(1, 1 + LEGACY_SALT_LEN) : new Uint8Array(0);
+        const ct = hasSalt ? bytes.subarray(1 + LEGACY_SALT_LEN) : bytes.subarray(1);
+        const ks = await legacyKeystream(passwordBytes, salt, ct.length);
+        const pt = xorBytes(ct, ks);
+
+        try {
+          return {
+            text: decodeUtf8(pt),
+            legacy: true,
+            usesLegacySalt: hasSalt,
+          };
+        } catch {
+          return null;
+        }
+      }
+
+      async function decryptLegacyText(bytes, passwordBytes) {
+        const candidates = [];
+        const salted = await tryDecryptLegacy(bytes, passwordBytes, true);
+        const unsalted = await tryDecryptLegacy(bytes, passwordBytes, false);
+
+        if (salted) candidates.push(salted);
+        if (unsalted && (!salted || unsalted.text !== salted.text)) candidates.push(unsalted);
+
+        if (candidates.length === 1) return candidates[0];
+        if (candidates.length === 0) throw new Error("解密失败（口令不对或密文损坏）");
+
+        throw new Error("旧版密文格式存在歧义，无法安全自动识别；请确认旧版是否带盐后再处理");
+      }
+
+      async function decryptText(b64, password) {
+        const pw = enc.encode(password);
+        const bytes = fromBase64(cleanBase64(b64));
+        if (bytes.length < 1) throw new Error("密文为空");
+
+        if (bytes[0] === CURRENT_VERSION) return decryptCurrentText(bytes, pw);
+        if (bytes[0] === LEGACY_VERSION) return decryptLegacyText(bytes, pw);
+        throw new Error("不支持的版本");
+      }
+
+      let timer = null;
+      let runSeq = 0;
+
+      function scheduleRun(ms = 180) {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => run().catch(() => {}), ms);
+      }
+
+      async function run() {
+        const seq = ++runSeq;
+        const mode = getMode();
+        const password = el.password.value || "";
+        const useSalt = el.optSalt.checked;
+
+        if (!password) {
+          setBadge("err", "缺少口令");
+          el.statusText.textContent = "请输入口令（加密/解密都需要）。";
+          return;
+        }
+
+        setBadge("", "处理中…");
+        el.statusText.textContent = "处理中…";
+
+        try {
+          if (mode === "encrypt") {
+            const plain = el.left.value || "";
+            const out = await encryptText(plain, password, useSalt);
+            if (seq !== runSeq) return;
+            el.right.value = out;
+            setBadge("ok", "完成");
+            el.statusText.textContent = `已加密（${useSalt ? "含独立随机盐" : "仅基础随机参数"}）。`;
+          } else {
+            const b64 = el.left.value || "";
+            const result = await decryptText(b64, password);
+            if (seq !== runSeq) return;
+            el.right.value = result.text;
+            setBadge("ok", "完成");
+            el.statusText.textContent = result.legacy
+              ? `已解密（兼容旧版${result.usesLegacySalt ? "带盐" : "无盐"}格式，建议重新加密保存）。`
+              : `已解密（${result.usesExtraSalt ? "含独立随机盐" : "仅基础随机参数"}）。`;
+          }
+        } catch (e) {
+          if (seq !== runSeq) return;
+          setBadge("err", "失败");
+          el.statusText.textContent = e && e.message ? e.message : "转换失败";
+        }
+      }
+
+      async function copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      function swapLeftRight() {
+        const a = el.left.value;
+        el.left.value = el.right.value;
+        el.right.value = a;
+        scheduleRun(0);
+      }
+
+      function clearAll() {
+        el.left.value = "";
+        el.right.value = "";
+        setBadge("ok", "就绪");
+        el.statusText.textContent = "已清空。";
+      }
+
+      el.modeEnc.addEventListener("change", () => { setModeUI(); scheduleRun(0); });
+      el.modeDec.addEventListener("change", () => { setModeUI(); scheduleRun(0); });
+      el.optSalt.addEventListener("change", () => scheduleRun(0));
+      el.password.addEventListener("input", () => scheduleRun(250));
+      el.left.addEventListener("input", () => scheduleRun(200));
+      el.btnRun.addEventListener("click", () => run());
+      el.btnSwap.addEventListener("click", () => swapLeftRight());
+      el.btnClear.addEventListener("click", () => clearAll());
+
+      el.btnCopyLeft.addEventListener("click", async () => {
+        const ok = await copyText(el.left.value || "");
+        el.statusText.textContent = ok ? "已复制左侧内容。" : "复制失败（浏览器权限限制）。";
+      });
+      el.btnCopyRight.addEventListener("click", async () => {
+        const ok = await copyText(el.right.value || "");
+        el.statusText.textContent = ok ? "已复制右侧内容。" : "复制失败（浏览器权限限制）。";
+      });
+
+      setModeUI();
+    </script>
+  </body>
+</html>
